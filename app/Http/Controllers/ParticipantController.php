@@ -25,7 +25,7 @@ class ParticipantController extends Controller
     {
         abort_unless($request->user()->hasPermission('participants.view'), 403);
 
-        $query = Participant::with(['user.supervisors', 'memberUser.team.directorate'])
+        $query = Participant::with(['user.supervisors', 'memberUser.supervisors', 'memberUser.team.directorate'])
             ->when(! $request->user()->can('manage-users'), fn ($query) => $query->where('user_id', Auth::id()))
             ->orderByRaw("CASE WHEN status = 'inactive' THEN 1 ELSE 0 END")
             ->latest();
@@ -61,6 +61,7 @@ class ParticipantController extends Controller
             'teams' => $this->activeTeams(),
             'jobPositions' => JobPosition::where('active', true)->orderBy('name')->get(),
             'accessProfiles' => AccessProfile::where('active', true)->orderBy('name')->get(),
+            'availableSupervisors' => $this->availableSupervisors(),
         ]);
     }
 
@@ -77,6 +78,8 @@ class ParticipantController extends Controller
             'type' => ['required', 'in:internal,external,guest'],
             'team_id' => ['nullable', 'integer', Rule::exists('teams', 'id')->where('active', true)],
             'job_position_id' => ['nullable', 'integer', Rule::exists('job_positions', 'id')->where('active', true)],
+            'supervisor_ids' => ['nullable', 'array', 'max:2'],
+            'supervisor_ids.*' => ['nullable', 'integer', 'different:'.auth()->id(), 'exists:users,id'],
             'notes' => ['nullable', 'string'],
         ];
         if ($request->user()->can('manage-users')) {
@@ -86,6 +89,11 @@ class ParticipantController extends Controller
             $rules['profile_ids'] = ['prohibited'];
         }
         $validated = $request->validate($rules);
+        $supervisorIds = collect($validated['supervisor_ids'] ?? [])
+            ->filter()
+            ->unique()
+            ->values();
+        $this->validateSupervisors($supervisorIds);
 
         DB::transaction(function () use ($validated, $request, $accessControl): void {
             $team = isset($validated['team_id']) ? Team::findOrFail($validated['team_id']) : null;
@@ -104,6 +112,10 @@ class ParticipantController extends Controller
                 $accessControl->syncUserProfiles($request->user(), $user, $validated['profile_ids']);
                 Log::notice('Access profiles assigned to participant account', ['actor_id' => Auth::id(), 'user_id' => $user->id, 'profile_ids' => $validated['profile_ids']]);
             }
+            $this->syncSupervisors($user, collect($validated['supervisor_ids'] ?? [])
+                ->filter()
+                ->unique()
+                ->values());
 
             Participant::create([
                 ...collect($validated)->except('password', 'team_id', 'job_position_id')->all(),
@@ -120,7 +132,7 @@ class ParticipantController extends Controller
     {
         abort_unless(auth()->user()->hasPermission('participants.edit'), 403);
 
-        $participant->load('memberUser.team');
+        $participant->load(['memberUser.team', 'memberUser.supervisors']);
 
         return view('participants.edit', [
             'participant' => $participant,
@@ -131,6 +143,8 @@ class ParticipantController extends Controller
                 ->when($participant->memberUser, fn ($query) => $query->orWhereIn('id', $participant->memberUser->accessProfiles()->select('access_profiles.id')))
                 ->orderBy('name')->get(),
             'selectedProfileIds' => $participant->memberUser?->accessProfiles->modelKeys() ?? [],
+            'availableSupervisors' => $this->availableSupervisors(),
+            'selectedSupervisorIds' => $participant->memberUser?->supervisors->modelKeys() ?? [],
         ]);
     }
 
@@ -151,6 +165,8 @@ class ParticipantController extends Controller
             'phone' => ['nullable', 'string', 'max:30'],
             'status' => ['required', 'in:active,inactive,pending'],
             'type' => ['required', 'in:internal,external,guest'],
+            'supervisor_ids' => ['nullable', 'array', 'max:2'],
+            'supervisor_ids.*' => ['nullable', 'integer', 'exists:users,id', 'different:'.($participant->member_user_id ?? 0)],
             'notes' => ['nullable', 'string'],
         ];
         if ($request->user()->can('manage-users')) {
@@ -164,6 +180,11 @@ class ParticipantController extends Controller
             $rules['clear_profiles'] = ['prohibited'];
         }
         $validated = $request->validate($rules);
+        $supervisorIds = collect($validated['supervisor_ids'] ?? [])
+            ->filter()
+            ->unique()
+            ->values();
+        $this->validateSupervisors($supervisorIds);
 
         $validated['role'] = ($validated['member_user_id'] ?? null)
             ? User::findOrFail($validated['member_user_id'])->role
@@ -181,10 +202,20 @@ class ParticipantController extends Controller
             if ($memberUserId !== null) {
                 $memberUser = User::whereKey($memberUserId)->firstOrFail();
                 $memberUser->update([
+                    'name' => $validated['name'],
+                    'email' => $validated['email'],
+                    'status' => $validated['status'],
                     'team_id' => $team?->id,
                     'directorate_id' => $team?->directorate_id,
                     'job_position_id' => $validated['job_position_id'] ?? null,
                 ]);
+                $this->syncSupervisors(
+                    $memberUser,
+                    collect($validated['supervisor_ids'] ?? [])
+                        ->filter()
+                        ->unique()
+                        ->values(),
+                );
                 if (! empty($validated['clear_profiles'])) {
                     $accessControl->syncUserProfiles($request->user(), $memberUser, []);
                     Log::notice('Access profiles removed from participant account', ['actor_id' => Auth::id(), 'user_id' => $memberUser->id]);
@@ -214,5 +245,39 @@ class ParticipantController extends Controller
             ->where('active', true)
             ->orderBy('name')
             ->get();
+    }
+
+    private function availableSupervisors(): Collection
+    {
+        return User::whereIn('role', ['manager', 'director_network'])
+            ->where('status', 'active')
+            ->orderBy('name')
+            ->get();
+    }
+
+    private function validateSupervisors($supervisorIds): void
+    {
+        $supervisors = User::whereKey($supervisorIds)->get();
+        if ($supervisors->contains(fn (User $supervisor) => ! in_array($supervisor->role, ['manager', 'director_network'], true))) {
+            throw ValidationException::withMessages([
+                'supervisor_ids' => 'Os superiores selecionados não são compatíveis com este participante.',
+            ]);
+        }
+    }
+
+    private function syncSupervisors(User $user, $supervisorIds): void
+    {
+        $relationships = User::whereKey($supervisorIds)
+            ->get()
+            ->mapWithKeys(fn (User $supervisor) => [
+                $supervisor->id => [
+                    'relationship_type' => $supervisor->role === 'manager'
+                        ? 'manager_collaborator'
+                        : 'network_director_collaborator',
+                ],
+            ])
+            ->all();
+
+        $user->supervisors()->sync($relationships);
     }
 }

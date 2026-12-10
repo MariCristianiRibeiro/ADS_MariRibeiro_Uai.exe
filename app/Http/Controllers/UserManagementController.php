@@ -163,6 +163,23 @@ class UserManagementController extends Controller
                 $accessControl->syncUserProfiles($request->user(), $user, $validated['profile_ids']);
                 Log::notice('Access profiles updated for user', ['actor_id' => auth()->id(), 'user_id' => $user->id, 'profile_ids' => $validated['profile_ids']]);
             }
+
+            if ($user->role !== 'admin') {
+                $participantAttributes = [
+                    'member_user_id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'status' => $user->status === 'pending_finance' ? 'pending' : $user->status,
+                    'role' => $user->role,
+                ];
+
+                $participant = $user->participantProfile()->first();
+                if ($participant !== null) {
+                    $participant->update($participantAttributes);
+                } else {
+                    $user->participants()->create($participantAttributes);
+                }
+            }
         });
 
         return redirect()->route('users.index')->with('success', 'Usuário atualizado com sucesso.');

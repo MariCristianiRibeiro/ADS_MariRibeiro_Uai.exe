@@ -20,6 +20,44 @@ it('new user registers as participant pending financial setup', function () {
     ]);
 });
 
+it('new access user appears in participants with its responsible supervisor', function () {
+    $admin = createAdminUser(['status' => 'active']);
+    $manager = User::factory()->create([
+        'name' => 'Ana Gestora',
+        'role' => 'manager',
+        'status' => 'active',
+    ]);
+
+    $this->actingAs($admin)
+        ->post(route('users.store'), [
+            'name' => 'João Acesso',
+            'email' => 'joao.acesso@example.com',
+            'password' => 'Senha@123',
+            'status' => 'active',
+            'role' => 'participant',
+            'supervisor_ids' => [$manager->id],
+        ])
+        ->assertRedirect(route('users.index'));
+
+    $user = User::where('email', 'joao.acesso@example.com')->firstOrFail();
+
+    $this->assertDatabaseHas('participants', [
+        'user_id' => $user->id,
+        'member_user_id' => $user->id,
+        'name' => 'João Acesso',
+        'email' => 'joao.acesso@example.com',
+        'status' => 'active',
+        'role' => 'participant',
+    ]);
+    expect($user->supervisors()->whereKey($manager->id)->exists())->toBeTrue();
+
+    $this->actingAs($admin)
+        ->get(route('participants.index'))
+        ->assertOk()
+        ->assertSee('João Acesso')
+        ->assertSee('Ana Gestora');
+});
+
 it('only administrators can access user management', function () {
     $admin = createAdminUser(['status' => 'active']);
     $participant = User::factory()->create(['role' => 'participant', 'status' => 'pending_finance']);

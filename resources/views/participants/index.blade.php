@@ -53,7 +53,9 @@
                                         @endif
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                                        {{ $participant->user?->supervisors->pluck('name')->implode(', ') ?: '—' }}
+                                        {{ $participant->memberUser?->supervisors->pluck('name')->implode(', ')
+                                            ?: $participant->user?->supervisors->pluck('name')->implode(', ')
+                                            ?: '—' }}
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm">
                                         <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full

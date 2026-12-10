@@ -21,6 +21,23 @@
 
                         <div><label for="member_user_id" class="block text-sm font-medium text-gray-700">Usuário interno</label><select id="member_user_id" name="member_user_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"><option value="">Convidado externo, sem acesso</option>@foreach ($members as $member)<option value="{{ $member->id }}" {{ old('member_user_id', $participant->member_user_id) == $member->id ? 'selected' : '' }}>{{ $member->name }} - {{ ['admin' => 'Administrador geral', 'hr' => 'RH', 'executive' => 'Executiva', 'director_commercial' => 'Diretor Comercial', 'director_network' => 'Diretor de Rede', 'manager' => 'Gestor', 'participant' => 'Colaborador'][$member->role] ?? 'Colaborador' }}</option>@endforeach</select><p class="mt-1 text-xs text-gray-500">O perfil e o acesso vêm do usuário. Não é necessário cadastrar o perfil novamente.</p></div>
 
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Superiores responsáveis</label>
+                            <div class="mt-1 grid grid-cols-1 gap-3 md:grid-cols-2">
+                                @foreach ([0 => 'Superior 1', 1 => 'Superior 2 (opcional)'] as $index => $label)
+                                    <select name="supervisor_ids[]" class="block w-full rounded-md border-gray-300 bg-white shadow-sm focus:border-teal-500 focus:ring-teal-500">
+                                        <option value="">{{ $label }}</option>
+                                        @foreach ($availableSupervisors as $supervisor)
+                                            <option value="{{ $supervisor->id }}" @selected((string) old('supervisor_ids.'.$index, $selectedSupervisorIds[$index] ?? '') === (string) $supervisor->id)>
+                                                {{ $supervisor->name }} - {{ $supervisor->role === 'manager' ? 'Gestor' : 'Diretor de Rede' }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                @endforeach
+                            </div>
+                            @error('supervisor_ids')<span class="text-sm text-red-600">{{ $message }}</span>@enderror
+                        </div>
+
                         <div><label for="job_position_id" class="block text-sm font-medium text-gray-700">Cargo</label><select id="job_position_id" name="job_position_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm"><option value="">Não atribuído</option>@foreach ($jobPositions as $jobPosition)<option value="{{ $jobPosition->id }}" @selected(old('job_position_id', $participant->memberUser?->job_position_id) == $jobPosition->id)>{{ $jobPosition->name }}{{ $jobPosition->active ? '' : ' (inativo)' }}</option>@endforeach</select>@error('job_position_id')<span class="text-sm text-red-600">{{ $message }}</span>@enderror</div>
 
                         @can('manage-users')

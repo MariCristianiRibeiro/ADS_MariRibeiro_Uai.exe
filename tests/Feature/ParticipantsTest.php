@@ -96,6 +96,34 @@ it('assigns the selected team and its network to a newly registered participant'
     ]);
 });
 
+it('assigns responsible supervisors when creating a participant', function () {
+    $owner = createUserWithPermissions(['participants.view', 'participants.create']);
+    $manager = User::factory()->create([
+        'name' => 'Carlos Gestor',
+        'role' => 'manager',
+        'status' => 'active',
+    ]);
+
+    $this->actingAs($owner)
+        ->post(route('participants.store'), [
+            'name' => 'Maria Participante',
+            'email' => 'maria.participante@example.com',
+            'password' => 'Senha@123',
+            'status' => 'active',
+            'type' => 'internal',
+            'supervisor_ids' => [$manager->id],
+        ])
+        ->assertRedirect(route('participants.index'));
+
+    $member = User::where('email', 'maria.participante@example.com')->firstOrFail();
+    expect($member->supervisors()->whereKey($manager->id)->exists())->toBeTrue();
+
+    $this->actingAs($owner)
+        ->get(route('participants.index'))
+        ->assertOk()
+        ->assertSee('Carlos Gestor');
+});
+
 it('updates the linked participant account team and network', function () {
     $owner = createUserWithPermissions(['participants.view', 'participants.edit']);
     $member = User::factory()->create(['role' => 'participant']);
