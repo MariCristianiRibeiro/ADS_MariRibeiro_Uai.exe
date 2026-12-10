@@ -102,6 +102,7 @@ it('assigns responsible supervisors when creating a participant', function () {
         'name' => 'Carlos Gestor',
         'role' => 'manager',
         'status' => 'active',
+        'can_supervise' => true,
     ]);
 
     $this->actingAs($owner)
@@ -130,6 +131,7 @@ it('allows assigning a commercial director as a participant supervisor', functio
         'name' => 'Marina Diretora Comercial',
         'role' => 'director_commercial',
         'status' => 'active',
+        'can_supervise' => true,
     ]);
 
     $this->actingAs($owner)

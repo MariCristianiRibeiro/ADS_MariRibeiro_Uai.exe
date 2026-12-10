@@ -140,8 +140,8 @@ it('creates a participant profile for every managed user except admins', functio
 
 it('supports optional and multiple hierarchical supervisors', function () {
     $admin = createAdminUser();
-    $directorA = User::factory()->create(['role' => 'director_network']);
-    $directorB = User::factory()->create(['role' => 'director_network']);
+    $directorA = User::factory()->create(['role' => 'director_network', 'can_supervise' => true]);
+    $directorB = User::factory()->create(['role' => 'director_network', 'can_supervise' => true]);
     $manager = User::factory()->create(['role' => 'manager']);
     $collaborator = User::factory()->create(['role' => 'participant']);
 
@@ -167,8 +167,8 @@ it('supports optional and multiple hierarchical supervisors', function () {
 
 it('allows a director to report to an executive and another director', function () {
     $admin = createAdminUser();
-    $executive = User::factory()->create(['role' => 'executive']);
-    $seniorDirector = User::factory()->create(['role' => 'director']);
+    $executive = User::factory()->create(['role' => 'executive', 'can_supervise' => true]);
+    $seniorDirector = User::factory()->create(['role' => 'director', 'can_supervise' => true]);
     $director = User::factory()->create(['role' => 'director']);
 
     $this->actingAs($admin)->put('/users/'.$director->id, [
@@ -188,8 +188,8 @@ it('allows a director to report to an executive and another director', function 
 
 it('creates a director with an executive and a senior director', function () {
     $admin = createAdminUser();
-    $executive = User::factory()->create(['role' => 'executive']);
-    $seniorDirector = User::factory()->create(['role' => 'director']);
+    $executive = User::factory()->create(['role' => 'executive', 'can_supervise' => true]);
+    $seniorDirector = User::factory()->create(['role' => 'director', 'can_supervise' => true]);
 
     $response = $this->actingAs($admin)->post('/users', [
         'name' => 'Diretora de Operações',
@@ -223,7 +223,7 @@ it('creates an executive without a supervisor', function () {
 
 it('shows active registered users as dynamic supervisor options', function () {
     $admin = createAdminUser();
-    User::factory()->create(['name' => 'Marcus', 'role' => 'executive', 'status' => 'active']);
+    User::factory()->create(['name' => 'Marcus', 'role' => 'executive', 'status' => 'active', 'can_supervise' => true]);
 
     $this->actingAs($admin)->get('/users/create')
         ->assertOk()

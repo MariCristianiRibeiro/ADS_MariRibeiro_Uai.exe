@@ -57,7 +57,7 @@
                                         <option value="">{{ $label }}</option>
                                         @foreach ($availableSupervisors as $supervisor)
                                             <option value="{{ $supervisor->id }}" @selected((string) old('supervisor_ids.'.$index) === (string) $supervisor->id)>
-                                                {{ $supervisor->name }} - {{ ['manager' => 'Coordenador / Gestor', 'director_commercial' => 'Diretor Comercial', 'director_network' => 'Diretor de Rede'][$supervisor->role] }}
+                                                {{ $supervisor->name }} - {{ ['admin' => 'Administrador geral', 'hr' => 'RH', 'executive' => 'Executiva', 'director' => 'Diretor', 'director_commercial' => 'Diretor Comercial', 'director_network' => 'Diretor de Rede', 'manager' => 'Coordenador / Gestor', 'participant' => 'Colaborador'][$supervisor->role] ?? $supervisor->role }}
                                             </option>
                                         @endforeach
                                     </select>

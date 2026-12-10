@@ -249,7 +249,7 @@ class ParticipantController extends Controller
 
     private function availableSupervisors(): Collection
     {
-        return User::whereIn('role', ['manager', 'director_commercial', 'director_network'])
+        return User::where('can_supervise', true)
             ->where('status', 'active')
             ->orderBy('name')
             ->get();
@@ -258,9 +258,9 @@ class ParticipantController extends Controller
     private function validateSupervisors($supervisorIds): void
     {
         $supervisors = User::whereKey($supervisorIds)->get();
-        if ($supervisors->contains(fn (User $supervisor) => ! in_array($supervisor->role, ['manager', 'director_commercial', 'director_network'], true))) {
+        if ($supervisors->contains(fn (User $supervisor) => ! $supervisor->can_supervise || $supervisor->status !== 'active')) {
             throw ValidationException::withMessages([
-                'supervisor_ids' => 'Os superiores selecionados não são compatíveis com este participante.',
+                'supervisor_ids' => 'Os superiores selecionados precisam estar ativos e habilitados como responsáveis.',
             ]);
         }
     }
@@ -274,7 +274,8 @@ class ParticipantController extends Controller
                     'relationship_type' => match ($supervisor->role) {
                         'manager' => 'manager_collaborator',
                         'director_commercial' => 'commercial_director_collaborator',
-                        default => 'network_director_collaborator',
+                        'director_network' => 'network_director_collaborator',
+                        default => 'hierarchical_supervision',
                     },
                 ],
             ])

@@ -62,6 +62,7 @@ class UserManagementController extends Controller
             'password' => ['required', 'string', 'min:6'],
             'status' => ['required', 'in:active,inactive,pending,pending_finance'],
             'role' => ['required', 'in:admin,hr,executive,director,director_commercial,director_network,manager,participant'],
+            'can_supervise' => ['sometimes', 'boolean'],
             'directorate_id' => ['nullable', 'integer', 'exists:directorates,id'],
             'team_id' => ['nullable', 'integer', 'exists:teams,id'],
             'job_position_id' => ['nullable', 'integer', Rule::exists('job_positions', 'id')->where('active', true)],
@@ -72,8 +73,9 @@ class UserManagementController extends Controller
         ];
 
         $validated = $request->validate($rules);
+        $validated['can_supervise'] = $request->boolean('can_supervise');
 
-        $supervisorIds = collect($validated['supervisor_ids'] ?? [])->unique()->values();
+        $supervisorIds = collect($validated['supervisor_ids'] ?? [])->filter()->unique()->values();
         $this->validateSupervisors($validated['role'], $supervisorIds);
 
         DB::transaction(function () use ($validated, $supervisorIds, $request, $accessControl): void {
@@ -130,6 +132,7 @@ class UserManagementController extends Controller
             'email' => ['required', 'email', 'max:255', 'unique:users,email,'.$user->id],
             'status' => ['required', 'in:active,inactive,pending,pending_finance'],
             'role' => ['required', 'in:admin,hr,executive,director,director_commercial,director_network,manager,participant'],
+            'can_supervise' => ['sometimes', 'boolean'],
             'directorate_id' => ['nullable', 'integer', 'exists:directorates,id'],
             'team_id' => ['nullable', 'integer', 'exists:teams,id'],
             'job_position_id' => ['nullable', 'integer', Rule::exists('job_positions', 'id')->where(function ($query) use ($user) {
@@ -145,14 +148,17 @@ class UserManagementController extends Controller
             'supervisor_ids.*' => ['nullable', 'integer', 'exists:users,id', 'different:'.$user->id],
         ]);
 
-        $supervisorIds = collect($validated['supervisor_ids'] ?? [])->unique()->values();
-        if ($user->is(auth()->user()) && ($validated['role'] !== $user->role || array_key_exists('job_position_id', $validated) || array_key_exists('profile_ids', $validated) || ! empty($validated['clear_profiles']))) {
+        if (array_key_exists('can_supervise', $validated)) {
+            $validated['can_supervise'] = $request->boolean('can_supervise');
+        }
+        $supervisorIds = collect($validated['supervisor_ids'] ?? [])->filter()->unique()->values();
+        if ($user->is(auth()->user()) && ($validated['role'] !== $user->role || array_key_exists('job_position_id', $validated) || array_key_exists('profile_ids', $validated) || ! empty($validated['clear_profiles']) || (array_key_exists('can_supervise', $validated) && $validated['can_supervise'] !== $user->can_supervise))) {
             throw ValidationException::withMessages(['profile_ids' => 'Você não pode alterar seus próprios acessos ou cargo.']);
         }
         if ($user->role === 'admin' && $validated['role'] !== 'admin' && User::where('role', 'admin')->count() <= 1) {
             throw ValidationException::withMessages(['role' => 'O último administrador não pode perder o acesso administrativo.']);
         }
-        $this->validateSupervisors($validated['role'], $supervisorIds, $user->id);
+        $this->validateSupervisors($validated['role'], $supervisorIds, $user->id, $user->role !== 'manager' && $validated['role'] === 'manager');
         DB::transaction(function () use ($validated, $user, $supervisorIds, $request, $accessControl): void {
             $user->update(collect($validated)->except('supervisor_ids', 'profile_ids', 'clear_profiles')->all());
             $this->syncSupervisors($user, $supervisorIds);
@@ -218,7 +224,7 @@ class UserManagementController extends Controller
     {
         return [
             'availableSupervisors' => User::when($exceptUserId, fn ($query) => $query->where('id', '<>', $exceptUserId))
-                ->whereIn('role', ['executive', 'director', 'director_commercial', 'director_network', 'manager'])
+                ->where('can_supervise', true)
                 ->where('status', 'active')
                 ->orderBy('name')
                 ->get(),
@@ -231,22 +237,15 @@ class UserManagementController extends Controller
         ];
     }
 
-    private function validateSupervisors(string $role, $supervisorIds, ?int $userId = null): void
+    private function validateSupervisors(string $role, $supervisorIds, ?int $userId = null, bool $requireSupervisor = true): void
     {
-        if ($role === 'manager' && $supervisorIds->isEmpty()) {
-            throw ValidationException::withMessages(['supervisor_ids' => 'Gestores precisam ter pelo menos um Diretor responsável.']);
+        if ($requireSupervisor && $role === 'manager' && $supervisorIds->isEmpty()) {
+            throw ValidationException::withMessages(['supervisor_ids' => 'Gestores precisam ter pelo menos um superior responsável ativo.']);
         }
 
-        $allowed = match ($role) {
-            'director', 'director_commercial' => ['executive', 'director', 'director_commercial'],
-            'director_network' => ['director_commercial'],
-            'manager' => ['director_commercial', 'director_network'],
-            'participant' => ['manager', 'director_network'],
-            default => [],
-        };
         $supervisors = User::whereKey($supervisorIds)->get();
-        if ($supervisors->contains(fn (User $supervisor) => $userId === $supervisor->id || ! in_array($supervisor->role, $allowed, true))) {
-            throw ValidationException::withMessages(['supervisor_ids' => 'Os superiores selecionados não são compatíveis com este perfil.']);
+        if ($supervisors->contains(fn (User $supervisor) => $userId === $supervisor->id || ! $supervisor->can_supervise || $supervisor->status !== 'active')) {
+            throw ValidationException::withMessages(['supervisor_ids' => 'Os superiores selecionados precisam estar ativos e habilitados como responsáveis.']);
         }
     }
 

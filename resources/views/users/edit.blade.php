@@ -35,6 +35,16 @@
                         </div>
 
                         <div>
+                            <label class="flex items-center gap-2 text-sm font-medium text-gray-700">
+                                <input type="hidden" name="can_supervise" value="0">
+                                <input type="checkbox" name="can_supervise" value="1" @checked(old('can_supervise', $user->can_supervise))>
+                                Pode ser responsável
+                            </label>
+                            <p class="mt-1 text-xs text-gray-500">Independente do papel organizacional. Usuários ativos marcados poderão ser selecionados como superiores responsáveis.</p>
+                            @error('can_supervise')<span class="text-sm text-red-600">{{ $message }}</span>@enderror
+                        </div>
+
+                        <div>
                             <label for="supervisor_ids" class="block text-sm font-medium text-gray-700">Superiores responsáveis</label>
                             <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
                                 @foreach ([0 => 'Superior 1', 1 => 'Superior 2 (opcional)'] as $index => $label)
@@ -46,7 +56,7 @@
                                     </select>
                                 @endforeach
                             </div>
-                            <p class="mt-1 text-xs text-gray-500">Diretor: Executivo e/ou Diretor superior, opcional. Gestor: Diretor obrigatório. Colaborador: até dois Diretores. É possível manter até dois vínculos.</p>
+                            <p class="mt-1 text-xs text-gray-500">Selecione usuários ativos marcados como responsáveis. É possível manter até dois vínculos.</p>
                             @error('supervisor_ids') <span class="text-red-600 text-sm">{{ $message }}</span> @enderror
                         </div>
 

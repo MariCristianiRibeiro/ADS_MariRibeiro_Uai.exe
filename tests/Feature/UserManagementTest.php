@@ -26,6 +26,7 @@ it('new access user appears in participants with its responsible supervisor', fu
         'name' => 'Ana Gestora',
         'role' => 'manager',
         'status' => 'active',
+        'can_supervise' => true,
     ]);
 
     $this->actingAs($admin)
@@ -64,6 +65,7 @@ it('allows a coordinator to report to a commercial director', function () {
         'name' => 'Marina Diretora Comercial',
         'role' => 'director_commercial',
         'status' => 'active',
+        'can_supervise' => true,
     ]);
 
     $this->actingAs($admin)
@@ -79,6 +81,108 @@ it('allows a coordinator to report to a commercial director', function () {
 
     $coordinator = User::where('email', 'joana.coordenadora@example.com')->firstOrFail();
     expect($coordinator->supervisors()->whereKey($director->id)->exists())->toBeTrue();
+});
+
+it('lists responsible users by eligibility regardless of their organizational role', function () {
+    $admin = createAdminUser(['status' => 'active']);
+    $manager = User::factory()->create([
+        'name' => 'Marcia Gestora',
+        'role' => 'manager',
+        'status' => 'active',
+        'can_supervise' => false,
+    ]);
+    $collaborator = User::factory()->create([
+        'name' => 'Cleber',
+        'role' => 'participant',
+        'status' => 'active',
+        'can_supervise' => true,
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('users.create'))
+        ->assertOk()
+        ->assertSee('Cleber')
+        ->assertDontSee('Marcia Gestora');
+
+    $this->get(route('participants.create'))
+        ->assertOk()
+        ->assertSee('Cleber')
+        ->assertDontSee('Marcia Gestora');
+
+    $this->post(route('participants.store'), [
+        'name' => 'Pessoa supervisionada',
+        'email' => 'pessoa.supervisionada@example.com',
+        'password' => 'Senha@123',
+        'status' => 'active',
+        'type' => 'internal',
+        'supervisor_ids' => [$collaborator->id],
+    ])->assertRedirect(route('participants.index'));
+
+    $supervised = User::where('email', 'pessoa.supervisionada@example.com')->firstOrFail();
+    expect($supervised->supervisors()->whereKey($collaborator->id)->exists())->toBeTrue();
+});
+
+it('changes responsible eligibility without changing the user role', function () {
+    $admin = createAdminUser(['status' => 'active']);
+    $manager = User::factory()->create([
+        'role' => 'manager',
+        'can_supervise' => true,
+    ]);
+    $collaborator = User::factory()->create([
+        'name' => 'Cleber',
+        'role' => 'participant',
+        'can_supervise' => false,
+    ]);
+
+    $this->actingAs($admin)
+        ->put(route('users.update', $manager), [
+            'name' => $manager->name,
+            'email' => $manager->email,
+            'status' => 'active',
+            'role' => 'manager',
+            'can_supervise' => '0',
+            'supervisor_ids' => [],
+        ])
+        ->assertRedirect(route('users.index'));
+
+    $this->actingAs($admin)
+        ->put(route('users.update', $collaborator), [
+            'name' => $collaborator->name,
+            'email' => $collaborator->email,
+            'status' => 'active',
+            'role' => 'participant',
+            'can_supervise' => '1',
+            'supervisor_ids' => [],
+        ])
+        ->assertRedirect(route('users.index'));
+
+    expect($manager->fresh()->role)->toBe('manager')
+        ->and($manager->fresh()->can_supervise)->toBeFalse()
+        ->and($collaborator->fresh()->role)->toBe('participant')
+        ->and($collaborator->fresh()->can_supervise)->toBeTrue();
+});
+
+it('rejects users who are not marked as responsible supervisors', function () {
+    $admin = createAdminUser(['status' => 'active']);
+    $ineligible = User::factory()->create([
+        'name' => 'Marcia Gestora',
+        'role' => 'manager',
+        'status' => 'active',
+        'can_supervise' => false,
+    ]);
+
+    $this->actingAs($admin)
+        ->post(route('users.store'), [
+            'name' => 'Novo Colaborador',
+            'email' => 'novo.colaborador@example.com',
+            'password' => 'Senha@123',
+            'status' => 'active',
+            'role' => 'participant',
+            'supervisor_ids' => [$ineligible->id],
+        ])
+        ->assertSessionHasErrors('supervisor_ids');
+
+    $this->assertDatabaseMissing('users', ['email' => 'novo.colaborador@example.com']);
 });
 
 it('only administrators can access user management', function () {
