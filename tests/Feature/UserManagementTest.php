@@ -58,6 +58,29 @@ it('new access user appears in participants with its responsible supervisor', fu
         ->assertSee('Ana Gestora');
 });
 
+it('allows a coordinator to report to a commercial director', function () {
+    $admin = createAdminUser(['status' => 'active']);
+    $director = User::factory()->create([
+        'name' => 'Marina Diretora Comercial',
+        'role' => 'director_commercial',
+        'status' => 'active',
+    ]);
+
+    $this->actingAs($admin)
+        ->post(route('users.store'), [
+            'name' => 'Joana Coordenadora',
+            'email' => 'joana.coordenadora@example.com',
+            'password' => 'Senha@123',
+            'status' => 'active',
+            'role' => 'manager',
+            'supervisor_ids' => [$director->id],
+        ])
+        ->assertRedirect(route('users.index'));
+
+    $coordinator = User::where('email', 'joana.coordenadora@example.com')->firstOrFail();
+    expect($coordinator->supervisors()->whereKey($director->id)->exists())->toBeTrue();
+});
+
 it('only administrators can access user management', function () {
     $admin = createAdminUser(['status' => 'active']);
     $participant = User::factory()->create(['role' => 'participant', 'status' => 'pending_finance']);

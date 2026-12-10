@@ -40,7 +40,7 @@
                     });
                 },
                 get helpText() {
-                    return this.role === 'director_commercial' ? 'Diretor Comercial responde à Executiva.' : this.role === 'director_network' ? 'Diretor de Rede responde ao Diretor Comercial.' : this.role === 'manager' ? 'Gestor responde ao Diretor de Rede.' : this.role === 'participant' ? 'Colaborador responde ao Gestor ou Diretor de Rede.' : 'Este perfil não exige superior.';
+                    return this.role === 'director_commercial' ? 'Diretor Comercial responde à Executiva.' : this.role === 'director_network' ? 'Diretor de Rede responde ao Diretor Comercial.' : this.role === 'manager' ? 'Coordenador / Gestor responde ao Diretor Comercial ou Diretor de Rede.' : this.role === 'participant' ? 'Colaborador responde ao Gestor ou Diretor de Rede.' : 'Este perfil não exige superior.';
                 }
             };
         }

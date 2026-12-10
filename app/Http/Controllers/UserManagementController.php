@@ -240,7 +240,7 @@ class UserManagementController extends Controller
         $allowed = match ($role) {
             'director', 'director_commercial' => ['executive', 'director', 'director_commercial'],
             'director_network' => ['director_commercial'],
-            'manager' => ['director_network'],
+            'manager' => ['director_commercial', 'director_network'],
             'participant' => ['manager', 'director_network'],
             default => [],
         };
@@ -259,6 +259,7 @@ class UserManagementController extends Controller
                 ['director_commercial', 'executive'] => 'executive_director_commercial',
                 ['director', 'director'], ['director_commercial', 'director'] => 'director_director',
                 ['director_network', 'director_commercial'] => 'commercial_director_network',
+                ['manager', 'director_commercial'] => 'commercial_director_manager',
                 ['manager', 'director_network'] => 'network_director_manager',
                 ['participant', 'manager'] => 'manager_collaborator',
                 ['participant', 'director_network'] => 'network_director_collaborator',
