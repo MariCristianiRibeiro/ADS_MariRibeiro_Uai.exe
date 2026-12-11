@@ -8,7 +8,10 @@ use App\Models\MeetingParticipantFeedback;
 use Illuminate\Support\Facades\Http;
 
 it('stores the structured meeting outcome and contextual participant observations', function () {
-    config(['services.ai.providers.gemini.api_key' => 'test-api-key']);
+    config([
+        'services.ai.enabled' => true,
+        'services.ai.providers.gemini.api_key' => 'test-api-key',
+    ]);
     Http::preventStrayRequests();
     Http::fake(['generativelanguage.googleapis.com/*' => Http::response([
         'candidates' => [['content' => ['parts' => [['text' => json_encode([
@@ -139,7 +142,10 @@ it('allows administrators to open and save a conclusion for another organizers m
 });
 
 it('preserves the conclusion when automatic AI analysis fails', function () {
-    config(['services.ai.providers.gemini.api_key' => 'test-api-key']);
+    config([
+        'services.ai.enabled' => true,
+        'services.ai.providers.gemini.api_key' => 'test-api-key',
+    ]);
     Http::preventStrayRequests();
     Http::fake(['generativelanguage.googleapis.com/*' => Http::response([], 503)]);
     $owner = createUserWithPermissions(['meetings.view', 'meetings.edit']);
@@ -202,7 +208,10 @@ it('preserves each action item change including completion, lateness, and reopen
 });
 
 it('keeps initial analysis immutable and feeds it with final action outcomes for a complementary AI analysis', function () {
-    config(['services.gemini.api_key' => 'test-api-key']);
+    config([
+        'services.ai.enabled' => true,
+        'services.ai.providers.gemini.api_key' => 'test-api-key',
+    ]);
     Http::fake(['generativelanguage.googleapis.com/*' => Http::response([
         'candidates' => [['content' => ['parts' => [['text' => json_encode([
             'summary' => 'A previsão foi comparada ao resultado.', 'findings' => ['Uma demanda foi concluída.'],

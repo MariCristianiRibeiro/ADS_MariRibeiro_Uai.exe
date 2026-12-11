@@ -102,6 +102,7 @@ it('exports aggregated monthly data only to users with export permission', funct
 
 it('sends only deterministic filtered aggregates to the configured AI and presents the response', function () {
     config([
+        'services.ai.enabled' => true,
         'services.ai.provider' => 'gemini',
         'services.ai.model' => 'gemini-dashboard-test',
         'services.ai.providers.gemini.api_key' => 'test-key',

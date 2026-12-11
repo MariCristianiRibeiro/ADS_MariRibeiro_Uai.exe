@@ -19,6 +19,10 @@ class MeetingAiService
     /** @return array{result: array<string, mixed>, provider: string, model: string, response_id: ?string, usage: array<string, mixed>, prompt_version: string} */
     public function analyze(string $stage, array $context): array
     {
+        if (! (bool) config('services.ai.enabled', true)) {
+            throw new RuntimeException('As chamadas de IA estão desativadas neste ambiente.');
+        }
+
         $provider = strtolower((string) config('services.ai.provider', 'gemini'));
         $model = $this->configuredModel();
         $apiKey = (string) config("services.ai.providers.{$provider}.api_key", '');
@@ -125,7 +129,8 @@ class MeetingAiService
     {
         $provider = strtolower((string) config('services.ai.provider', 'gemini'));
 
-        return filled(config("services.ai.providers.{$provider}.api_key"));
+        return (bool) config('services.ai.enabled', true)
+            && filled(config("services.ai.providers.{$provider}.api_key"));
     }
 
     public function provider(): string

@@ -688,6 +688,7 @@ it('includes participant names in the preflight preview', function () {
 
 it('shows Gemini preflight insights and sends calculated two-additional-meeting scenarios as context', function () {
     config([
+        'services.ai.enabled' => true,
         'services.ai.provider' => 'gemini',
         'services.ai.providers.gemini.api_key' => 'test-api-key',
     ]);
@@ -765,6 +766,7 @@ it('shows Gemini preflight insights and sends calculated two-additional-meeting 
 
 it('hides calculated meeting costs from preflight viewers without cost permission', function () {
     config([
+        'services.ai.enabled' => true,
         'services.ai.provider' => 'gemini',
         'services.ai.providers.gemini.api_key' => 'test-api-key',
     ]);

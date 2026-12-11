@@ -10,7 +10,10 @@ use Illuminate\Support\Sleep;
 uses(RefreshDatabase::class);
 
 it('stores a structured meeting analysis returned by the Gemini API', function () {
-    config(['services.ai.providers.gemini.api_key' => 'test-api-key']);
+    config([
+        'services.ai.enabled' => true,
+        'services.ai.providers.gemini.api_key' => 'test-api-key',
+    ]);
     Http::fake([
         'generativelanguage.googleapis.com/v1beta/models/*:generateContent' => Http::response([
             'modelVersion' => 'gemini-3.8-flash',
@@ -57,7 +60,10 @@ it('stores a structured meeting analysis returned by the Gemini API', function (
 });
 
 it('retries a transient Gemini connection failure and returns the later response', function () {
-    config(['services.ai.providers.gemini.api_key' => 'test-api-key']);
+    config([
+        'services.ai.enabled' => true,
+        'services.ai.providers.gemini.api_key' => 'test-api-key',
+    ]);
     Sleep::fake();
     $attempts = 0;
     Http::preventStrayRequests();
@@ -119,8 +125,27 @@ it('requires an API key and edit access before creating an analysis', function (
     ])->assertForbidden();
 });
 
+it('does not send requests when AI is disabled', function () {
+    config([
+        'services.ai.enabled' => false,
+        'services.ai.providers.gemini.api_key' => 'test-api-key',
+    ]);
+    Http::preventStrayRequests();
+
+    $aiService = app(MeetingAiService::class);
+
+    expect($aiService->isConfigured())->toBeFalse()
+        ->and(fn () => $aiService->analyze('pre_meeting', ['objective' => 'Concluir a pauta']))
+        ->toThrow(RuntimeException::class, 'As chamadas de IA estão desativadas neste ambiente.');
+
+    Http::assertSentCount(0);
+});
+
 it('preserves a failed analysis without exposing provider errors to the user', function () {
-    config(['services.ai.providers.gemini.api_key' => 'test-api-key']);
+    config([
+        'services.ai.enabled' => true,
+        'services.ai.providers.gemini.api_key' => 'test-api-key',
+    ]);
     Sleep::fake();
     Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['error' => ['message' => 'provider details']], 503)]);
 
